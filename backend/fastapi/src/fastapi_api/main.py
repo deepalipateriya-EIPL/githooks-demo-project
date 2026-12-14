@@ -12,5 +12,5 @@ def health_check():
     return {
         "status": "Healthy",
         "service": "fastapi",
-        "message": "FastAPI is running successfully!",
+        "message": "FastAPI is running successfully with Git branch practice!",
     }
