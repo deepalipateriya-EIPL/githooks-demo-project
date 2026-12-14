@@ -6,7 +6,7 @@ import { Component } from '@angular/core';
   template: `
     <div class="app">
       <h1>Git Hooks Demo Project</h1>
-      <h2>Angular Frontend</h2>
+      <h2>Angular Frontend is working with Git branch practice!</h2>
 
       <p>
         Application Status: <strong>{{ status }}</strong>
