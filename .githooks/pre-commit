@@ -8,7 +8,7 @@ echo "======================================"
 echo ""
 echo "Detecting staged files..."
 
-STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRD)
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRDT)
 
 if [ -z "$STAGED_FILES" ]; then
     echo "No staged files detected."
@@ -50,8 +50,65 @@ echo "Affected applications:"
 
 [ "$REACT_CHANGED" = true ] && echo "- React"
 [ "$ANGULAR_CHANGED" = true ] && echo "- Angular"
-[ "$FASTAPI_CHANGED" = true ] && echo "- Dotnet FastAPI"
+[ "$FASTAPI_CHANGED" = true ] && echo "- FastAPI"
 [ "$DOTNET_CHANGED" = true ] && echo "- Dotnet API"
 
+# Build React
+if [ "$REACT_CHANGED" = true ]; then
+    echo ""
+    echo "Building React application..."
+
+    if ! npm --prefix frontend/react run build; then
+        echo "ERROR: React build failed. Commit blocked."
+        exit 1
+    fi
+
+    echo "React build passed."
+fi
+
+# Build Angular
+if [ "$ANGULAR_CHANGED" = true ]; then
+    echo ""
+    echo "Building Angular application..."
+
+    if ! npm --prefix frontend/angular run build; then
+        echo "ERROR: Angular build failed. Commit blocked."
+        exit 1
+    fi
+
+    echo "Angular build passed."
+fi
+
+# Validate FastAPI Python syntax
+if [ "$FASTAPI_CHANGED" = true ]; then
+    echo ""
+    echo "Validating FastAPI Python files..."
+
+    if ! uv run --directory backend/fastapi python -m compileall -q src; then
+        echo "ERROR: FastAPI validation failed. Commit blocked."
+        exit 1
+    fi
+
+    echo "FastAPI validation passed."
+fi
+
+# Build Dotnet API
+if [ "$DOTNET_CHANGED" = true ]; then
+    echo ""
+    echo "Building Dotnet API..."
+
+    if ! dotnet build backend/dotnet-api/DotnetApi.csproj; then
+        echo "ERROR: Dotnet build failed. Commit blocked."
+        exit 1
+    fi
+
+    echo "Dotnet build passed."
+fi
+
 echo ""
-echo "Application detection completed successfully."
+echo "======================================"
+echo "All required application builds passed."
+echo "Commit allowed."
+echo "======================================"
+
+exit 0

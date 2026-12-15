@@ -22,3 +22,4 @@ function App() {
 
 export default App;
 // Native hook detection test
+// Native Git hook build test
