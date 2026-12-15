@@ -24,7 +24,7 @@ public class HealthEndpointTests : IClassFixture<WebApplicationFactory<Program>>
             .ReadFromJsonAsync<HealthResponse>();
 
         Assert.NotNull(result);
-        Assert.Equal("UNHealthy", result.Status);
+        Assert.Equal("Healthy", result.Status);
         Assert.Equal("dotnet-api", result.Service);
     }
 

@@ -25,6 +25,6 @@ describe('App', () => {
     const element: HTMLElement = fixture.nativeElement;
 
     expect(element.querySelector('strong')?.textContent)
-      .toContain('UNHealthy');
+      .toContain('Healthy');
   });
 });
