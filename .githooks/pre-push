@@ -190,7 +190,7 @@ echo "Applications:"
 [ "$REACT_CHANGED" = true ] && printf " React"
 [ "$ANGULAR_CHANGED" = true ] && printf " Angular"
 [ "$FASTAPI_CHANGED" = true ] && printf " FastAPI"
-[ "$DOTNET_CHANGED" = true ] && printf " Dotnet API"
+[ "$DOTNET_CHANGED" = true ] && printf " Dotnet"
 
 echo ""
 
@@ -264,7 +264,7 @@ run_test() {
         FastAPI)
             FASTAPI_RESULT=$RESULT
             ;;
-        "Dotnet API")
+        "Dotnet")
             DOTNET_RESULT=$RESULT
             ;;
     esac
@@ -297,7 +297,7 @@ if [ "$DOTNET_CHANGED" = true ]; then
 
     if [ -n "$DOTNET_TEST_PROJECT" ]; then
 
-        run_test "Dotnet API" "$DOTNET_LOG" \
+        run_test "Dotnet" "$DOTNET_LOG" \
             dotnet test "$DOTNET_TEST_PROJECT"
 
     else
@@ -312,7 +312,7 @@ if [ "$DOTNET_CHANGED" = true ]; then
         FAILED_COUNT=$((FAILED_COUNT + 1))
         DOTNET_RESULT="FAILED"
 
-        APP_NAME="Dotnet API"
+        APP_NAME="Dotnet"
         show_progress
         printf " FAILED\n"
 
@@ -329,7 +329,7 @@ echo ""
 [ "$REACT_CHANGED" = true ] && printf "%-12s: %s\n" "React" "$REACT_RESULT"
 [ "$ANGULAR_CHANGED" = true ] && printf "%-12s: %s\n" "Angular" "$ANGULAR_RESULT"
 [ "$FASTAPI_CHANGED" = true ] && printf "%-12s: %s\n" "FastAPI" "$FASTAPI_RESULT"
-[ "$DOTNET_CHANGED" = true ] && printf "%-12s: %s\n" "Dotnet API" "$DOTNET_RESULT"
+[ "$DOTNET_CHANGED" = true ] && printf "%-12s: %s\n" "Dotnet" "$DOTNET_RESULT"
 
 echo ""
 echo "Total  : $TOTAL"
