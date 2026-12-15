@@ -14,8 +14,6 @@ function App() {
       <p>
         Application Status: <strong>{status}</strong>
       </p>
-
-      <p>React application is running successfully with native git hooks now !</p>
       <p>React application is running successfully !</p>
     </div>
   );
