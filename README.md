@@ -1,97 +1,81 @@
-
 # Monorepo Git Hooks Automation
 
-A cross-platform Git Hooks automation system for managing builds and tests in a multi-technology monorepo.
+A cross-platform native Git Hooks automation system for managing builds and tests in a multi-technology monorepo.
 
-The project demonstrates how developers can work with multiple applications in a single repository while automating application-specific validation through shared Git Hooks.
+The hooks automatically detect changed applications and execute only the relevant build and test validations.
 
-Instead of manually building and testing every application, the Git Hooks engine detects which applications have changed and executes only the relevant validations.
-
-## Project Overview
-
-This monorepo contains four demo applications:
-
-| Layer | Application | Technology |
-|---|---|---|
-| Backend | `dotnet-api` | .NET |
-| Backend | `fastapi` | Python / FastAPI |
-| Frontend | `react` | React / Vite |
-| Frontend | `angular` | Angular |
-
-A centralized Python-based Git Hooks engine manages the validation process.
-
-## Developer Setup
+## 1. Developer Setup
 
 Follow these steps after cloning the repository to configure the shared Git Hooks.
 
-### 1. Clone the Repository
+### Step 1: Clone the Repository
 
-```shell
+```bash
 git clone https://example.com/your-organization/your-repository.git
 cd your-repository
 ```
 
-### 2. Install Prerequisites
+### **Step 2: Install Required Tools**
+Install the tools required by the applications in this monorepo.
 
-The Git Hooks setup requires:
-
-| Tool | Purpose |
+| Tool | Required for |
 |---|---|
 | Git | Version control and Git Hooks |
-| uv | Python version and dependency management |
-
-Install `uv` if it is not already available:
-
-https://docs.astral.sh/uv/getting-started/installation/
+| .NET SDK | .NET API |
+| Python | FastAPI |
+| uv | Python environment and dependency management |
+| Node.js | React and Angular |
+| npm | Frontend dependencies |
 
 Verify the installations:
 
 ```shell
 git --version
+dotnet --version
+python --version
 uv --version
+node --version
+npm --version
 ```
 
-The setup script uses Python 3.12 through uv, so a separate system-wide Python installation is not required.
-
-### 3. Configure Git Hooks
-
-Run the root-level setup script:
+### **Step 3: Configure Git Hooks**
+Run the following command from the repository root:
 
 ```shell
-uv run --no-project --python 3.12 setup.py
+git config --local core.hooksPath .githooks
 ```
 
-This single command configures the shared Git Hooks environment.
+This configures Git to execute hooks from the repository's `.githooks` directory instead of its default hooks directory.
 
-The setup script performs the following operations:
+### **Step 4: Verify the Configuration**
+Check the configured hooks directory:
 
-1. Checks the repository and required tools.
-2. Checks whether the Git Hooks Python dependencies are already synchronized.
-3. Skips dependency synchronization if everything is up to date.
-4. Runs `uv sync` if dependencies are missing or outdated.
-5. Installs the shared pre-commit hook.
-6. Installs the shared pre-push hook.
+```shell
+git config --get core.hooksPath
+```
 
-The setup script does not install application-specific dependencies. Its responsibility is limited to configuring the Git Hooks automation.
+Expected output:
 
-### 4. Setup Completed
+```text
+.githooks
+```
 
-Once the script completes successfully, the repository is configured to execute the shared Git Hooks automatically.
+Verify that both hook files are present:
 
-Developers do not need to manually configure individual hooks for .NET, Python, React, or Angular.
+```shell
+ls -la .githooks/
+```
 
-## Application Prerequisites and Dependencies
+Expected structure:
 
-The Git Hooks engine executes application-specific build and test commands. Developers must have the relevant application runtimes and dependencies available on their machines.
+```text
+.githooks/
+├── pre-commit
+└── pre-push
+```
 
-| Application | Required tools |
-|---|---|
-| .NET API | .NET SDK |
-| FastAPI | Python and uv |
-| React | Node.js and npm |
-| Angular | Node.js and npm |
-
-Install application dependencies when required.
+### **Step 5: Install Application Dependencies**
+Install dependencies for the applications you intend to build or test.
 
 **FastAPI**
 
@@ -111,79 +95,136 @@ npm ci --prefix frontend/react
 npm ci --prefix frontend/angular
 ```
 
-The .NET SDK restores NuGet dependencies during build or through:
+**.NET API**
 
 ```shell
-dotnet restore backend/dotnet-api/tests/DotnetApi.Tests
+dotnet restore backend/dotnet-api
 ```
 
-## How It Works
+Application dependencies are managed separately. The Git Hooks setup does not install application-specific dependencies.
+
+**Setup completed!** The shared Git Hooks are now configured and will execute automatically during Git commits and pushes.
+
+## **2. Project Overview**
+This monorepo contains four demo applications:
+
+| Layer | Application | Technology |
+|---|---|---|
+| Backend | `dotnet-api` | .NET |
+| Backend | `fastapi` | Python / FastAPI |
+| Frontend | `react` | React / Vite |
+| Frontend | `angular` | Angular |
+
+A centralized native Git Hooks implementation manages application-specific validation using shell scripts.
 
 Two Git Hooks are configured:
 
-### Pre-commit: Build Validation
+- **Pre-commit:** Detects staged application changes and builds affected applications.
+- **Pre-push:** Detects pushed commits and tests affected applications.
 
-- Detects files staged for commit.
-- Identifies the affected applications.
-- Builds only the affected applications.
-- Blocks the commit if any build fails.
+## **3. How It Works**
 
-### Pre-push: Test Validation
+### **Pre-commit: Build Validation**
+The pre-commit hook executes whenever a developer runs:
 
-- Detects changes included in the push.
-- Identifies the affected applications.
-- Executes tests only for affected applications.
-- Blocks the push if any test fails.
-
-## Workflow
-
-```mermaid
-flowchart TD
-    Developer["Developer"] --> Commit["git commit"]
-    Commit --> PreCommit["PRE-COMMIT"]
-    PreCommit --> DetectCommit["Detect staged files"]
-    DetectCommit --> IdentifyCommit["Identify affected applications"]
-    IdentifyCommit --> Build["Build affected applications"]
-    Build --> BuildPassed{"Build passed?"}
-    BuildPassed -->|Yes| AllowCommit["Allow commit"]
-    BuildPassed -->|No| BlockCommit["Block commit"]
-
-    AllowCommit --> Push["git push"]
-    Push --> PrePush["PRE-PUSH"]
-    PrePush --> DetectPush["Detect pushed changes"]
-    DetectPush --> IdentifyPush["Identify affected applications"]
-    IdentifyPush --> Test["Test affected applications"]
-    Test --> TestPassed{"Tests passed?"}
-    TestPassed -->|Yes| AllowPush["Allow push"]
-    TestPassed -->|No| BlockPush["Block push"]
+```shell
+git commit -m "your commit message"
 ```
 
-## Repository Structure
+The hook:
+
+1. Detects files staged for commit.
+2. Identifies affected application directories.
+3. Executes build or compilation commands only for affected applications.
+4. Displays application-level progress and results.
+5. Allows the commit if all affected application builds succeed.
+6. Blocks the commit if any application build fails.
+
+Build commands:
+
+| Application | Build command |
+|---|---|
+| React | `npm --prefix frontend/react run build` |
+| Angular | `npm --prefix frontend/angular run build` |
+| FastAPI | `uv run --directory backend/fastapi python -m compileall -q src` |
+| .NET API | `dotnet build backend/dotnet-api/DotnetApi.csproj` |
+
+### **Pre-push: Test Validation**
+The pre-push hook executes whenever a developer runs:
+
+```shell
+git push origin branch-name
+```
+
+The hook:
+
+1. Reads the references being pushed.
+2. Determines which commits are included in the push.
+3. Detects files changed in those commits.
+4. Identifies affected applications.
+5. Executes tests only for affected applications.
+6. Displays application-level progress and test results.
+7. Allows the push if all affected application tests succeed.
+8. Blocks the push if any application test fails.
+
+Test commands:
+
+| Application | Test command |
+|---|---|
+| React | `npm --prefix frontend/react run test` |
+| Angular | `npm --prefix frontend/angular run test -- --watch=false` |
+| FastAPI | `uv run --directory backend/fastapi pytest` |
+| .NET API | `dotnet test` on the test project |
+
+The .NET test project is located at:
 
 ```text
-githooks-demo-project/
-|-- backend/
-|   |-- dotnet-api/
-|   `-- fastapi/
-|-- frontend/
-|   |-- react/
-|   `-- angular/
-|-- devops/
-|   `-- git-hooks/
-|       `-- src/git_hooks/
-|           |-- detector.py
-|           |-- runner.py
-|           `-- main.py
-|-- setup.py
-|-- .pre-commit-config.yaml
-`-- README.md
+backend/dotnet-api/tests/DotnetApi.Tests/
 ```
 
-## Daily Development Workflow
+## **4. Push Validation and Branch Comparison**
+The pre-push hook determines which commits need validation by comparing local and remote references.
 
-Once setup is complete, developers can use normal Git commands.
+### **First Push of a Feature Branch**
+When a feature branch is pushed for the first time, it does not have an existing remote branch to compare against.
 
-### Commit Changes
+The hook uses the remote default branch as its baseline, normally `origin/main`.
+
+Conceptually:
+
+```mermaid
+gitGraph
+    commit id: "main"
+    branch feature/new-feature
+    commit id: "Commit A"
+    commit id: "Commit B"
+    commit id: "Commit C"
+```
+
+The hook identifies changes introduced by the feature branch relative to the baseline.
+
+### **Subsequent Pushes of the Same Branch**
+After the feature branch has been pushed once, the hook compares the new local commits against the previous remote version of that same branch.
+
+Conceptually:
+
+```shell
+git rev-list <REMOTE_SHA>..<LOCAL_SHA>
+```
+
+This ensures that only newly introduced commits are considered during subsequent pushes.
+
+A new feature branch is not compared against another developer's feature branch.
+
+### **Multiple Commits**
+If multiple commits are included in a push, the hook examines their changed files and identifies all affected applications.
+
+Each affected application is tested once per push, even if multiple commits modify that application.
+
+## **5. Daily Development Workflow**
+After completing the initial setup, developers can continue using normal Git commands.
+
+### **Commit Changes**
 
 ```shell
 git add .
@@ -195,9 +236,9 @@ The pre-commit hook automatically:
 1. Detects staged changes.
 2. Identifies affected applications.
 3. Executes their build commands.
-4. Allows or blocks the commit based on the result.
+4. Allows or blocks the commit based on the results.
 
-### Push Changes
+### **Push Changes**
 
 ```shell
 git push origin main
@@ -205,14 +246,13 @@ git push origin main
 
 The pre-push hook automatically:
 
-1. Detects the changes included in the push.
+1. Detects commits included in the push.
 2. Identifies affected applications.
 3. Executes their test commands.
-4. Allows or blocks the push based on the result.
+4. Allows or blocks the push based on the results.
 
-### Example
-
-Suppose a developer modifies only:
+### **Example: React-Only Changes**
+Suppose a developer modifies:
 
 ```text
 frontend/react/src/App.jsx
@@ -223,179 +263,166 @@ During commit:
 
 - React build executes.
 - .NET build is skipped.
-- FastAPI build is skipped.
+- FastAPI compilation is skipped.
 - Angular build is skipped.
 
 During push:
 
 - React tests execute.
-- Unrelated applications are skipped.
+- Tests for unrelated applications are skipped.
 
 This avoids unnecessary builds and tests across the monorepo.
 
-## Application Commands
-
-The following commands can also be executed manually from the repository root.
-
-### .NET API
-
-Build:
-
-```shell
-dotnet build backend/dotnet-api
-```
-
-Test:
-
-```shell
-dotnet test backend/dotnet-api/tests/DotnetApi.Tests
-```
-
-### FastAPI
-
-Build or compile:
-
-```shell
-uv run --directory backend/fastapi --no-sync python -m compileall src
-```
-
-Test:
-
-```shell
-uv run --directory backend/fastapi --no-sync pytest
-```
-
-### React
-
-Build:
-
-```shell
-npm run build --prefix frontend/react
-```
-
-Test:
-
-```shell
-npm run test --prefix frontend/react
-```
-
-### Angular
-
-Build:
-
-```shell
-npm run build --prefix frontend/angular
-```
-
-Test:
-
-```shell
-npm run test --prefix frontend/angular -- --watch=false
-```
-
-## Git Hooks Engine
-
-The centralized automation engine is located in:
+## **6. Repository Structure**
 
 ```text
-devops/git-hooks/src/git_hooks/
+githooks-demo-project/
+|
+|-- .githooks/
+|   |-- pre-commit
+|   `-- pre-push
+|
+|-- backend/
+|   |-- dotnet-api/
+|   |   |-- DotnetApi.csproj
+|   |   `-- tests/
+|   |       `-- DotnetApi.Tests/
+|   `-- fastapi/
+|
+|-- frontend/
+|   |-- react/
+|   `-- angular/
+|
+`-- README.md
 ```
 
-| File | Responsibility |
-|---|---|
-| `detector.py` | Detects changed files and identifies affected applications |
-| `runner.py` | Executes application-specific build and test commands |
-| `main.py` | Coordinates detection and execution |
+## **7. Application Commands**
+The following commands can also be executed manually from the repository root.
 
-### Run the Engine Manually
-
-Build affected applications:
+### **.NET API**
+Build:
 
 ```shell
-uv run --directory devops/git-hooks python -m git_hooks.main build
+dotnet build backend/dotnet-api/DotnetApi.csproj
 ```
 
-Test affected applications:
+Test:
 
 ```shell
-uv run --directory devops/git-hooks python -m git_hooks.main test
+dotnet test backend/dotnet-api/tests/DotnetApi.Tests/DotnetApi.Tests.csproj
 ```
 
-These commands are useful for debugging and validating the automation without creating a commit or push.
-
-## Adding a New Application
-
-The Git Hooks engine uses application directory mappings and command definitions.
-
-### 1. Register the Directory
-
-Add the application to `APPLICATIONS` in `detector.py`:
-
-```python
-APPLICATIONS = {
-    "dotnet": "backend/dotnet-api/",
-    "fastapi": "backend/fastapi/",
-    "react": "frontend/react/",
-    "angular": "frontend/angular/",
-    "new-app": "services/new-app/",
-}
-```
-
-### 2. Register the Commands
-
-Add build and test commands to `COMMANDS` in `runner.py`:
-
-```python
-COMMANDS = {
-    "new-app": {
-        "build": ["your-build-command"],
-        "test": ["your-test-command"],
-    },
-}
-```
-
-### 3. Register the Working Directory
-
-Add the application directory to `APP_DIRECTORIES` in `runner.py`:
-
-```python
-APP_DIRECTORIES = {
-    "new-app": "services/new-app",
-}
-```
-
-Make sure the required runtime and dependencies are installed on developer machines.
-
-## Important Notes
-
-- Git Hooks run locally on the developer's machine.
-- Run `setup.py` once after cloning the repository to configure the shared hooks.
-- If the Git Hooks environment or hook configuration needs to be refreshed, run the setup command again.
-- Application runtimes and dependencies must be available before their respective builds and tests can execute.
-- The initial push may trigger validation of all tracked applications when the hook cannot identify a previous remote revision.
-- Git Hooks provide an additional local validation layer. CI/CD pipelines should still perform authoritative validation.
-- Git Hooks can be bypassed using `--no-verify`; this should not replace proper CI/CD checks.
-
-## Troubleshooting
-
-### Git Hooks Are Not Executing
-
-Run the setup script again:
+### **FastAPI**
+Compile:
 
 ```shell
-uv run --no-project --python 3.12 setup.py
+uv run --directory backend/fastapi python -m compileall -q src
 ```
 
-### Git Hooks Dependencies Are Missing
-
-Run:
+Test:
 
 ```shell
-uv sync --directory devops/git-hooks
+uv run --directory backend/fastapi pytest
 ```
 
-### Application Dependencies Are Missing
+### **React**
+Build:
 
+```shell
+npm --prefix frontend/react run build
+```
+
+Test:
+
+```shell
+npm --prefix frontend/react run test
+```
+
+### **Angular**
+Build:
+
+```shell
+npm --prefix frontend/angular run build
+```
+
+Test:
+
+```shell
+npm --prefix frontend/angular run test -- --watch=false
+```
+
+## **8. Adding a New Application**
+When adding another application to the monorepo, update the application detection and command definitions in the relevant `.githooks` scripts.
+
+### **Step 1: Register the Application Directory**
+Add the new application's directory to the application mappings used by the hooks.
+
+For example:
+
+```text
+services/new-app/
+```
+
+### **Step 2: Register Build and Test Commands**
+Add the application's build command to `.githooks/pre-commit` and its test command to `.githooks/pre-push`.
+
+### **Step 3: Verify the Integration**
+Test the new application by modifying a file inside its directory and checking that:
+
+- Only the new application's build executes during commit.
+- Only the new application's tests execute during push.
+
+Ensure the required runtime and dependencies are available on developer machines.
+
+## **9. Troubleshooting**
+
+### **Git Hooks Are Not Executing**
+Check the configured hooks directory:
+
+```shell
+git config --get core.hooksPath
+```
+
+Expected output:
+
+```text
+.githooks
+```
+
+If the configuration is missing or incorrect:
+
+```shell
+git config --local core.hooksPath .githooks
+```
+
+### **Hook Files Are Missing**
+Check whether the current branch contains the hook files:
+
+```shell
+ls -la .githooks/
+```
+
+If the directory is missing, update your branch with the branch containing the shared Git Hooks implementation.
+
+### **Permission Denied While Executing Hooks**
+Check the committed file permissions:
+
+```shell
+git ls-files --stage .githooks/
+```
+
+The expected file mode is `100755`.
+
+If the executable permission is missing, run:
+
+```shell
+chmod +x .githooks/pre-commit
+chmod +x .githooks/pre-push
+```
+
+Then stage and commit the permission changes.
+
+### **Application Dependencies Are Missing**
 FastAPI:
 
 ```shell
@@ -414,37 +441,50 @@ Angular:
 npm ci --prefix frontend/angular
 ```
 
-### Commit Is Blocked by an Unstaged Hook Configuration
-
-Stage the configuration and retry the commit:
+.NET:
 
 ```shell
-git add .pre-commit-config.yaml
-git commit -m "your commit message"
+dotnet restore backend/dotnet-api
 ```
 
-### Git Hook Validation Fails
+### **Build or Test Validation Fails**
+Run the failing application's command manually from the repository root to identify the issue.
 
-Run the engine manually to identify the failing application:
+For example:
 
 ```shell
-uv run --directory devops/git-hooks python -m git_hooks.main build
+npm --prefix frontend/react run build
 ```
 
 Or:
 
 ```shell
-uv run --directory devops/git-hooks python -m git_hooks.main test
+dotnet test backend/dotnet-api/tests/DotnetApi.Tests/DotnetApi.Tests.csproj
 ```
 
-## Key Benefits
+The hooks also display error details when an application build or test fails.
 
-- Centralized Git Hooks configuration.
-- One-command setup for new developers.
+## **10. Important Notes**
+
+- Git Hooks execute locally on each developer's machine.
+- Every developer must configure `core.hooksPath` once after cloning the repository.
+- The `.githooks` directory is version-controlled and shared through the repository.
+- Application runtimes and dependencies must be available before their respective builds and tests can execute.
+- The initial push of a feature branch uses the remote default branch as its baseline.
+- Subsequent pushes compare against the previous remote version of that same branch.
+- Git Hooks provide an additional local validation layer. CI/CD pipelines should still perform authoritative validation.
+- Git Hooks can be bypassed using `--no-verify`. This should not replace proper CI/CD checks.
+
+## **11. Key Benefits**
+
+- Centralized native Git Hooks configuration.
+- Simple one-time setup for new developers.
 - Supports multiple programming languages and frameworks.
-- Uses cross-platform Python subprocess execution.
+- No separate Python-based Git Hooks engine or installation script.
 - Builds and tests only affected applications.
-- Reduces unnecessary validation time.
-- Provides a consistent development workflow.
+- Handles multiple commits and pushed references.
+- Provides application-level progress and validation summaries.
+- Reduces unnecessary build and test execution.
+- Maintains a consistent development workflow.
 
-**Goal:** Developers should clone the repository, run one setup command to configure the shared Git Hooks, ensure their application prerequisites are available, and continue using their normal Git workflow. 🚀
+**Goal:** Developers should clone the repository, configure the shared Git Hooks once, install the required application dependencies, and continue using their normal Git workflow. 🚀
