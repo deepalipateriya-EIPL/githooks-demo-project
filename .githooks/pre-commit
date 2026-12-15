@@ -1,0 +1,57 @@
+#!/bin/sh
+
+echo ""
+echo "======================================"
+echo "       MONOREPO PRE-COMMIT HOOK"
+echo "======================================"
+
+echo ""
+echo "Detecting staged files..."
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRD)
+
+if [ -z "$STAGED_FILES" ]; then
+    echo "No staged files detected."
+    exit 0
+fi
+
+echo ""
+echo "Staged files:"
+printf '%s\n' "$STAGED_FILES"
+
+# Initialize application flags
+REACT_CHANGED=false
+ANGULAR_CHANGED=false
+FASTAPI_CHANGED=false
+DOTNET_CHANGED=false
+
+# Identify affected applications
+while IFS= read -r file; do
+    case "$file" in
+        frontend/react/*)
+            REACT_CHANGED=true
+            ;;
+        frontend/angular/*)
+            ANGULAR_CHANGED=true
+            ;;
+        backend/fastapi/*)
+            FASTAPI_CHANGED=true
+            ;;
+        backend/dotnet-api/*)
+            DOTNET_CHANGED=true
+            ;;
+    esac
+done <<EOF
+$STAGED_FILES
+EOF
+
+echo ""
+echo "Affected applications:"
+
+[ "$REACT_CHANGED" = true ] && echo "- React"
+[ "$ANGULAR_CHANGED" = true ] && echo "- Angular"
+[ "$FASTAPI_CHANGED" = true ] && echo "- Dotnet FastAPI"
+[ "$DOTNET_CHANGED" = true ] && echo "- Dotnet API"
+
+echo ""
+echo "Application detection completed successfully."
