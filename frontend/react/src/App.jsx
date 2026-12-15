@@ -15,7 +15,7 @@ function App() {
         Application Status: <strong>{status}</strong>
       </p>
 
-      <p>React application is running successfully with Git branch practice!</p>
+      <p>React application is running successfully !</p>
     </div>
   );
 }
