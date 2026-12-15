@@ -197,7 +197,7 @@ echo ""
 [ "$REACT_CHANGED" = true ] && printf "%-12s: %s\n" "React" "$REACT_RESULT"
 [ "$ANGULAR_CHANGED" = true ] && printf "%-12s: %s\n" "Angular" "$ANGULAR_RESULT"
 [ "$FASTAPI_CHANGED" = true ] && printf "%-12s: %s\n" "FastAPI" "$FASTAPI_RESULT"
-[ "$DOTNET_CHANGED" = true ] && printf "%-12s: %s\n" "Dotnet API" "$DOTNET_RESULT"
+[ "$DOTNET_CHANGED" = true ] && printf "%-12s: %s\n" "Dotnet-API" "$DOTNET_RESULT"
 
 echo ""
 echo "Total  : $TOTAL"
