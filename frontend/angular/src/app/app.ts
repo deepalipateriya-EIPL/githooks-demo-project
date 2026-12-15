@@ -39,3 +39,5 @@ export class App {
   status = 'Healthy';
 }// Native hook multi-app build test
 // Progress bar test
+// Failure test
+const testValue: number = "this should fail";
