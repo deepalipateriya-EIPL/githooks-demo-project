@@ -18,4 +18,3 @@ app.Run();
 public partial class Program { }// Native hook multi-app build test
 // Progress bar test
 // Failure test
-int testValue = "this should fail";

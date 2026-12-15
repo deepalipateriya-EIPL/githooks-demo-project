@@ -19,6 +19,14 @@ ANGULAR_CHANGED=false
 FASTAPI_CHANGED=false
 DOTNET_CHANGED=false
 
+REACT_RESULT="NOT RUN"
+ANGULAR_RESULT="NOT RUN"
+FASTAPI_RESULT="NOT RUN"
+DOTNET_RESULT="NOT RUN"
+
+FAILED_COUNT=0
+PASSED_COUNT=0
+
 # Detect affected applications
 while IFS= read -r file; do
     case "$file" in
@@ -78,7 +86,7 @@ trap 'rm -f "$BUILD_LOG"' 0
 CURRENT=0
 BAR_WIDTH=16
 
-# Display live progress bar
+# Display progress bar
 show_progress() {
     PERCENT=$((CURRENT * 100 / TOTAL))
     FILLED=$((CURRENT * BAR_WIDTH / TOTAL))
@@ -100,7 +108,7 @@ show_progress() {
         "$BAR" "$CURRENT" "$TOTAL" "$PERCENT" "$APP_NAME"
 }
 
-# Execute one application build
+# Run one application build
 run_build() {
     APP_NAME=$1
     PROJECT_PATH=$2
@@ -108,68 +116,132 @@ run_build() {
 
     NEXT=$((CURRENT + 1))
 
-    # Show current application before starting build
-    APP_NAME="$APP_NAME"
-    printf "\r\033[K[%s/%s] Building %s..." "$NEXT" "$TOTAL" "$APP_NAME"
+    printf "\r\033[K[%s/%s] Building %s..." \
+        "$NEXT" "$TOTAL" "$APP_NAME"
 
     : > "$BUILD_LOG"
 
     if "$@" > "$BUILD_LOG" 2>&1; then
         CURRENT=$NEXT
-        show_progress
-        printf " SUCCESS\n"
+        PASSED_COUNT=$((PASSED_COUNT + 1))
+        RESULT="SUCCESS"
     else
-        echo ""
-        echo ""
-        echo "======================================"
-        echo "BUILD FAILED"
-        echo "======================================"
-        echo ""
-        echo "Application : $APP_NAME"
-        echo "Project     : $PROJECT_PATH"
-        echo "Command     : $*"
-        echo ""
-        echo "Build error output:"
-        echo "--------------------------------------"
-        cat "$BUILD_LOG"
-        echo "--------------------------------------"
-        echo ""
-        echo "Commit blocked."
-        exit 1
+        CURRENT=$NEXT
+        FAILED_COUNT=$((FAILED_COUNT + 1))
+        RESULT="FAILED"
+
+        # Save failed build output for the final report
+        case "$APP_NAME" in
+            React)
+                REACT_ERROR=$(cat "$BUILD_LOG")
+                ;;
+            Angular)
+                ANGULAR_ERROR=$(cat "$BUILD_LOG")
+                ;;
+            FastAPI)
+                FASTAPI_ERROR=$(cat "$BUILD_LOG")
+                ;;
+            "Dotnet API")
+                DOTNET_ERROR=$(cat "$BUILD_LOG")
+                ;;
+        esac
     fi
+
+    # Store application result
+    case "$APP_NAME" in
+        React)
+            REACT_RESULT=$RESULT
+            ;;
+        Angular)
+            ANGULAR_RESULT=$RESULT
+            ;;
+        FastAPI)
+            FASTAPI_RESULT=$RESULT
+            ;;
+        "Dotnet API")
+            DOTNET_RESULT=$RESULT
+            ;;
+    esac
+
+    show_progress
+    printf " %s\n" "$RESULT"
 }
 
+# Execute all affected application builds
 echo "Building applications..."
 echo ""
 
-# Run affected builds sequentially
-[ "$REACT_CHANGED" = true ] &&
+if [ "$REACT_CHANGED" = true ]; then
     run_build "React" "frontend/react" npm --prefix frontend/react run build
+fi
 
-[ "$ANGULAR_CHANGED" = true ] &&
+if [ "$ANGULAR_CHANGED" = true ]; then
     run_build "Angular" "frontend/angular" npm --prefix frontend/angular run build
+fi
 
-[ "$FASTAPI_CHANGED" = true ] &&
+if [ "$FASTAPI_CHANGED" = true ]; then
     run_build "FastAPI" "backend/fastapi" uv run --directory backend/fastapi python -m compileall -q src
+fi
 
-[ "$DOTNET_CHANGED" = true ] &&
+if [ "$DOTNET_CHANGED" = true ]; then
     run_build "Dotnet API" "backend/dotnet-api" dotnet build backend/dotnet-api/DotnetApi.csproj
+fi
 
-# Final summary
+# Display final summary
 echo ""
 echo "======================================"
 echo "BUILD SUMMARY"
 echo "======================================"
 echo ""
+
+[ "$REACT_CHANGED" = true ] && printf "%-12s: %s\n" "React" "$REACT_RESULT"
+[ "$ANGULAR_CHANGED" = true ] && printf "%-12s: %s\n" "Angular" "$ANGULAR_RESULT"
+[ "$FASTAPI_CHANGED" = true ] && printf "%-12s: %s\n" "FastAPI" "$FASTAPI_RESULT"
+[ "$DOTNET_CHANGED" = true ] && printf "%-12s: %s\n" "Dotnet API" "$DOTNET_RESULT"
+
+echo ""
+echo "Total  : $TOTAL"
+echo "Passed : $PASSED_COUNT"
+echo "Failed : $FAILED_COUNT"
+
+# Display actual errors for failed applications
+if [ "$FAILED_COUNT" -gt 0 ]; then
+    echo ""
+    echo "======================================"
+    echo "BUILD ERROR DETAILS"
+    echo "======================================"
+
+    if [ "$REACT_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "React build errors:"
+        echo "$REACT_ERROR"
+    fi
+
+    if [ "$ANGULAR_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "Angular build errors:"
+        echo "$ANGULAR_ERROR"
+    fi
+
+    if [ "$FASTAPI_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "FastAPI build errors:"
+        echo "$FASTAPI_ERROR"
+    fi
+
+    if [ "$DOTNET_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "Dotnet API build errors:"
+        echo "$DOTNET_ERROR"
+    fi
+
+    echo ""
+    echo "Commit blocked."
+    exit 1
+fi
+
+echo ""
 echo "All builds passed!"
-echo ""
-
-[ "$REACT_CHANGED" = true ] && echo "React       : SUCCESS"
-[ "$ANGULAR_CHANGED" = true ] && echo "Angular     : SUCCESS"
-[ "$FASTAPI_CHANGED" = true ] && echo "FastAPI     : SUCCESS"
-[ "$DOTNET_CHANGED" = true ] && echo "Dotnet API  : SUCCESS"
-
-echo ""
 echo "Commit allowed."
 
 exit 0

@@ -1,0 +1,380 @@
+#!/bin/sh
+
+echo ""
+echo "======================================"
+echo "        MONOREPO PRE-PUSH"
+echo "======================================"
+
+REMOTE_NAME=$1
+
+# Initialize application flags
+REACT_CHANGED=false
+ANGULAR_CHANGED=false
+FASTAPI_CHANGED=false
+DOTNET_CHANGED=false
+
+REACT_RESULT="NOT RUN"
+ANGULAR_RESULT="NOT RUN"
+FASTAPI_RESULT="NOT RUN"
+DOTNET_RESULT="NOT RUN"
+
+PASSED_COUNT=0
+FAILED_COUNT=0
+CURRENT=0
+
+# Create temporary workspace
+TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/git-hook-push.XXXXXX") || {
+    echo "ERROR: Could not create temporary directory."
+    exit 1
+}
+
+trap 'rm -rf "$TEMP_DIR"' 0
+
+REFS_FILE="$TEMP_DIR/push-refs"
+COMMITS_FILE="$TEMP_DIR/commits"
+FILES_FILE="$TEMP_DIR/changed-files"
+
+REACT_LOG="$TEMP_DIR/react.log"
+ANGULAR_LOG="$TEMP_DIR/angular.log"
+FASTAPI_LOG="$TEMP_DIR/fastapi.log"
+DOTNET_LOG="$TEMP_DIR/dotnet.log"
+
+: > "$FILES_FILE"
+
+# Read all references provided by Git
+cat > "$REFS_FILE"
+
+if [ ! -s "$REFS_FILE" ]; then
+    echo "No references received from Git."
+    exit 0
+fi
+
+# Check whether a SHA contains only zeros
+is_zero_sha() {
+    case "$1" in
+        ''|*[!0]*)
+            return 1
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+}
+
+# Find the default remote branch for first-time pushes
+BASE_REF=$(git symbolic-ref -q "refs/remotes/$REMOTE_NAME/HEAD" 2>/dev/null)
+
+if [ -z "$BASE_REF" ]; then
+    if git show-ref --verify --quiet "refs/remotes/$REMOTE_NAME/main"; then
+        BASE_REF="refs/remotes/$REMOTE_NAME/main"
+    elif git show-ref --verify --quiet "refs/remotes/$REMOTE_NAME/master"; then
+        BASE_REF="refs/remotes/$REMOTE_NAME/master"
+    fi
+fi
+
+echo ""
+echo "Analyzing pushed commits..."
+
+# Process every reference being pushed
+while IFS=' ' read -r LOCAL_REF LOCAL_SHA REMOTE_REF REMOTE_SHA; do
+
+    [ -z "$LOCAL_REF" ] && continue
+
+    # Process branches only
+    case "$LOCAL_REF" in
+        refs/heads/*)
+            ;;
+        *)
+            continue
+            ;;
+    esac
+
+    # Ignore branch deletions
+    if is_zero_sha "$LOCAL_SHA"; then
+        continue
+    fi
+
+    echo ""
+    echo "Branch: $LOCAL_REF"
+
+    # Determine the commit range
+    if is_zero_sha "$REMOTE_SHA"; then
+
+        # First push: remote branch does not exist
+        if [ -z "$BASE_REF" ]; then
+            echo "ERROR: Default remote branch not found."
+            echo "Fetch the remote and verify its default branch."
+            exit 1
+        fi
+
+        BASE_SHA=$(git rev-parse "$BASE_REF^{commit}" 2>/dev/null) || {
+            echo "ERROR: Could not resolve base branch $BASE_REF."
+            exit 1
+        }
+
+        RANGE="${BASE_SHA}..${LOCAL_SHA}"
+
+        echo "First push detected."
+        echo "Base reference: $BASE_REF"
+
+    else
+
+        # Subsequent push: remote branch exists
+        RANGE="${REMOTE_SHA}..${LOCAL_SHA}"
+
+    fi
+
+    echo "Commit range: $RANGE"
+
+    # Identify commits being pushed
+    if ! git rev-list "$RANGE" > "$COMMITS_FILE"; then
+        echo "ERROR: Could not identify pushed commits."
+        exit 1
+    fi
+
+    # Identify files changed in every commit
+    while IFS= read -r COMMIT; do
+
+        git diff-tree \
+            --root \
+            --no-commit-id \
+            --name-only \
+            -r \
+            -m \
+            "$COMMIT" >> "$FILES_FILE" || {
+                echo "ERROR: Could not inspect commit $COMMIT."
+                exit 1
+            }
+
+    done < "$COMMITS_FILE"
+
+done < "$REFS_FILE"
+
+# Detect affected applications
+while IFS= read -r file; do
+
+    case "$file" in
+        frontend/react/*)
+            REACT_CHANGED=true
+            ;;
+        frontend/angular/*)
+            ANGULAR_CHANGED=true
+            ;;
+        backend/fastapi/*)
+            FASTAPI_CHANGED=true
+            ;;
+        backend/dotnet-api/*)
+            DOTNET_CHANGED=true
+            ;;
+    esac
+
+done < "$FILES_FILE"
+
+# Count affected applications
+TOTAL=0
+
+[ "$REACT_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+[ "$ANGULAR_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+[ "$FASTAPI_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+[ "$DOTNET_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+
+echo ""
+echo "======================================"
+echo "PUSH VALIDATION"
+echo "======================================"
+echo ""
+echo "Action      : Test"
+echo "Remote      : $REMOTE_NAME"
+echo "Applications:"
+
+[ "$REACT_CHANGED" = true ] && printf " React"
+[ "$ANGULAR_CHANGED" = true ] && printf " Angular"
+[ "$FASTAPI_CHANGED" = true ] && printf " FastAPI"
+[ "$DOTNET_CHANGED" = true ] && printf " Dotnet API"
+
+echo ""
+
+if [ "$TOTAL" -eq 0 ]; then
+    echo ""
+    echo "No affected applications detected."
+    echo "Push allowed."
+    exit 0
+fi
+
+echo ""
+echo "Running application tests..."
+echo ""
+
+BAR_WIDTH=16
+
+# Display progress bar
+show_progress() {
+
+    PERCENT=$((CURRENT * 100 / TOTAL))
+    FILLED=$((CURRENT * BAR_WIDTH / TOTAL))
+    EMPTY=$((BAR_WIDTH - FILLED))
+
+    BAR=""
+
+    while [ "$FILLED" -gt 0 ]; do
+        BAR="${BAR}#"
+        FILLED=$((FILLED - 1))
+    done
+
+    while [ "$EMPTY" -gt 0 ]; do
+        BAR="${BAR}-"
+        EMPTY=$((EMPTY - 1))
+    done
+
+    printf "\r\033[K[%s] %s/%s %s%% %s" \
+        "$BAR" "$CURRENT" "$TOTAL" "$PERCENT" "$APP_NAME"
+}
+
+# Execute one application's tests
+run_test() {
+
+    APP_NAME=$1
+    LOG_FILE=$2
+    shift 2
+
+    NEXT=$((CURRENT + 1))
+
+    printf "\r\033[K[%s/%s] Testing %s..." \
+        "$NEXT" "$TOTAL" "$APP_NAME"
+
+    : > "$LOG_FILE"
+
+    if "$@" > "$LOG_FILE" 2>&1; then
+        RESULT="SUCCESS"
+        PASSED_COUNT=$((PASSED_COUNT + 1))
+    else
+        RESULT="FAILED"
+        FAILED_COUNT=$((FAILED_COUNT + 1))
+    fi
+
+    CURRENT=$NEXT
+
+    case "$APP_NAME" in
+        React)
+            REACT_RESULT=$RESULT
+            ;;
+        Angular)
+            ANGULAR_RESULT=$RESULT
+            ;;
+        FastAPI)
+            FASTAPI_RESULT=$RESULT
+            ;;
+        "Dotnet API")
+            DOTNET_RESULT=$RESULT
+            ;;
+    esac
+
+    show_progress
+    printf " %s\n" "$RESULT"
+}
+
+# Run all affected application tests
+
+if [ "$REACT_CHANGED" = true ]; then
+    run_test "React" "$REACT_LOG" \
+        npm --prefix frontend/react run test
+fi
+
+if [ "$ANGULAR_CHANGED" = true ]; then
+    run_test "Angular" "$ANGULAR_LOG" \
+        npm --prefix frontend/angular run test -- --watch=false
+fi
+
+if [ "$FASTAPI_CHANGED" = true ]; then
+    run_test "FastAPI" "$FASTAPI_LOG" \
+        uv run --directory backend/fastapi pytest
+fi
+
+if [ "$DOTNET_CHANGED" = true ]; then
+
+    DOTNET_TEST_PROJECT=$(find backend/dotnet-api/tests \
+        -name "*.csproj" -print -quit 2>/dev/null)
+
+    if [ -n "$DOTNET_TEST_PROJECT" ]; then
+
+        run_test "Dotnet API" "$DOTNET_LOG" \
+            dotnet test "$DOTNET_TEST_PROJECT"
+
+    else
+
+        echo ""
+        echo "ERROR: .NET test project not found."
+
+        echo "No test project found under backend/dotnet-api/tests." \
+            > "$DOTNET_LOG"
+
+        CURRENT=$((CURRENT + 1))
+        FAILED_COUNT=$((FAILED_COUNT + 1))
+        DOTNET_RESULT="FAILED"
+
+        APP_NAME="Dotnet API"
+        show_progress
+        printf " FAILED\n"
+
+    fi
+fi
+
+# Display final summary
+echo ""
+echo "======================================"
+echo "TEST SUMMARY"
+echo "======================================"
+echo ""
+
+[ "$REACT_CHANGED" = true ] && printf "%-12s: %s\n" "React" "$REACT_RESULT"
+[ "$ANGULAR_CHANGED" = true ] && printf "%-12s: %s\n" "Angular" "$ANGULAR_RESULT"
+[ "$FASTAPI_CHANGED" = true ] && printf "%-12s: %s\n" "FastAPI" "$FASTAPI_RESULT"
+[ "$DOTNET_CHANGED" = true ] && printf "%-12s: %s\n" "Dotnet API" "$DOTNET_RESULT"
+
+echo ""
+echo "Total  : $TOTAL"
+echo "Passed : $PASSED_COUNT"
+echo "Failed : $FAILED_COUNT"
+
+# Display all failed application outputs
+if [ "$FAILED_COUNT" -gt 0 ]; then
+
+    echo ""
+    echo "======================================"
+    echo "TEST ERROR DETAILS"
+    echo "======================================"
+
+    if [ "$REACT_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "React test errors:"
+        cat "$REACT_LOG"
+    fi
+
+    if [ "$ANGULAR_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "Angular test errors:"
+        cat "$ANGULAR_LOG"
+    fi
+
+    if [ "$FASTAPI_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "FastAPI test errors:"
+        cat "$FASTAPI_LOG"
+    fi
+
+    if [ "$DOTNET_RESULT" = "FAILED" ]; then
+        echo ""
+        echo "Dotnet API test errors:"
+        cat "$DOTNET_LOG"
+    fi
+
+    echo ""
+    echo "Push blocked."
+    exit 1
+fi
+
+echo ""
+echo "All application tests passed!"
+echo "Push allowed."
+
+exit 0
