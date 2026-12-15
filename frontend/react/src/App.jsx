@@ -24,3 +24,4 @@ export default App;
 // Native hook detection test
 // Native Git hook build test
 // Native hook multi-app build test
+// Progress bar test

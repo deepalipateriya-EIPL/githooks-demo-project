@@ -2,12 +2,10 @@
 
 echo ""
 echo "======================================"
-echo "       MONOREPO PRE-COMMIT HOOK"
+echo "       MONOREPO PRE-COMMIT"
 echo "======================================"
 
-echo ""
-echo "Detecting staged files..."
-
+# Detect staged files
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMRDT)
 
 if [ -z "$STAGED_FILES" ]; then
@@ -15,17 +13,13 @@ if [ -z "$STAGED_FILES" ]; then
     exit 0
 fi
 
-echo ""
-echo "Staged files:"
-printf '%s\n' "$STAGED_FILES"
-
 # Initialize application flags
 REACT_CHANGED=false
 ANGULAR_CHANGED=false
 FASTAPI_CHANGED=false
 DOTNET_CHANGED=false
 
-# Identify affected applications
+# Detect affected applications
 while IFS= read -r file; do
     case "$file" in
         frontend/react/*)
@@ -45,70 +39,137 @@ done <<EOF
 $STAGED_FILES
 EOF
 
+# Count affected applications
+TOTAL=0
+
+[ "$REACT_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+[ "$ANGULAR_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+[ "$FASTAPI_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+[ "$DOTNET_CHANGED" = true ] && TOTAL=$((TOTAL + 1))
+
+if [ "$TOTAL" -eq 0 ]; then
+    echo ""
+    echo "No application changes detected."
+    echo "Commit allowed."
+    exit 0
+fi
+
+# Display build information
 echo ""
-echo "Affected applications:"
+echo "Action      : Build"
+echo "Applications:"
 
-[ "$REACT_CHANGED" = true ] && echo "- React"
-[ "$ANGULAR_CHANGED" = true ] && echo "- Angular"
-[ "$FASTAPI_CHANGED" = true ] && echo "- FastAPI"
-[ "$DOTNET_CHANGED" = true ] && echo "- Dotnet API"
+[ "$REACT_CHANGED" = true ] && printf " React"
+[ "$ANGULAR_CHANGED" = true ] && printf " Angular"
+[ "$FASTAPI_CHANGED" = true ] && printf " FastAPI"
+[ "$DOTNET_CHANGED" = true ] && printf " Dotnet API"
 
-# Build React
-if [ "$REACT_CHANGED" = true ]; then
-    echo ""
-    echo "Building React application..."
+echo ""
+echo ""
 
-    if ! npm --prefix frontend/react run build; then
-        echo "ERROR: React build failed. Commit blocked."
+# Create temporary log file
+BUILD_LOG=$(mktemp "${TMPDIR:-/tmp}/git-hook-build.XXXXXX") || {
+    echo "ERROR: Could not create build log."
+    exit 1
+}
+
+trap 'rm -f "$BUILD_LOG"' 0
+
+CURRENT=0
+BAR_WIDTH=16
+
+# Display live progress bar
+show_progress() {
+    PERCENT=$((CURRENT * 100 / TOTAL))
+    FILLED=$((CURRENT * BAR_WIDTH / TOTAL))
+    EMPTY=$((BAR_WIDTH - FILLED))
+
+    BAR=""
+
+    while [ "$FILLED" -gt 0 ]; do
+        BAR="${BAR}#"
+        FILLED=$((FILLED - 1))
+    done
+
+    while [ "$EMPTY" -gt 0 ]; do
+        BAR="${BAR}-"
+        EMPTY=$((EMPTY - 1))
+    done
+
+    printf "\r\033[K[%s] %s/%s %s%% %s" \
+        "$BAR" "$CURRENT" "$TOTAL" "$PERCENT" "$APP_NAME"
+}
+
+# Execute one application build
+run_build() {
+    APP_NAME=$1
+    PROJECT_PATH=$2
+    shift 2
+
+    NEXT=$((CURRENT + 1))
+
+    # Show current application before starting build
+    APP_NAME="$APP_NAME"
+    printf "\r\033[K[%s/%s] Building %s..." "$NEXT" "$TOTAL" "$APP_NAME"
+
+    : > "$BUILD_LOG"
+
+    if "$@" > "$BUILD_LOG" 2>&1; then
+        CURRENT=$NEXT
+        show_progress
+        printf " SUCCESS\n"
+    else
+        echo ""
+        echo ""
+        echo "======================================"
+        echo "BUILD FAILED"
+        echo "======================================"
+        echo ""
+        echo "Application : $APP_NAME"
+        echo "Project     : $PROJECT_PATH"
+        echo "Command     : $*"
+        echo ""
+        echo "Build error output:"
+        echo "--------------------------------------"
+        cat "$BUILD_LOG"
+        echo "--------------------------------------"
+        echo ""
+        echo "Commit blocked."
         exit 1
     fi
+}
 
-    echo "React build passed."
-fi
+echo "Building applications..."
+echo ""
 
-# Build Angular
-if [ "$ANGULAR_CHANGED" = true ]; then
-    echo ""
-    echo "Building Angular application..."
+# Run affected builds sequentially
+[ "$REACT_CHANGED" = true ] &&
+    run_build "React" "frontend/react" npm --prefix frontend/react run build
 
-    if ! npm --prefix frontend/angular run build; then
-        echo "ERROR: Angular build failed. Commit blocked."
-        exit 1
-    fi
+[ "$ANGULAR_CHANGED" = true ] &&
+    run_build "Angular" "frontend/angular" npm --prefix frontend/angular run build
 
-    echo "Angular build passed."
-fi
+[ "$FASTAPI_CHANGED" = true ] &&
+    run_build "FastAPI" "backend/fastapi" uv run --directory backend/fastapi python -m compileall -q src
 
-# Validate FastAPI Python syntax
-if [ "$FASTAPI_CHANGED" = true ]; then
-    echo ""
-    echo "Validating FastAPI Python files..."
+[ "$DOTNET_CHANGED" = true ] &&
+    run_build "Dotnet API" "backend/dotnet-api" dotnet build backend/dotnet-api/DotnetApi.csproj
 
-    if ! uv run --directory backend/fastapi python -m compileall -q src; then
-        echo "ERROR: FastAPI validation failed. Commit blocked."
-        exit 1
-    fi
-
-    echo "FastAPI validation passed."
-fi
-
-# Build Dotnet API
-if [ "$DOTNET_CHANGED" = true ]; then
-    echo ""
-    echo "Building Dotnet API..."
-
-    if ! dotnet build backend/dotnet-api/DotnetApi.csproj; then
-        echo "ERROR: Dotnet build failed. Commit blocked."
-        exit 1
-    fi
-
-    echo "Dotnet build passed."
-fi
-
+# Final summary
 echo ""
 echo "======================================"
-echo "All required application builds passed."
+echo "BUILD SUMMARY"
+echo "======================================"
+echo ""
+echo "All builds passed!"
+echo ""
+
+[ "$REACT_CHANGED" = true ] && echo "React       : SUCCESS"
+[ "$ANGULAR_CHANGED" = true ] && echo "Angular     : SUCCESS"
+[ "$FASTAPI_CHANGED" = true ] && echo "FastAPI     : SUCCESS"
+[ "$DOTNET_CHANGED" = true ] && echo "Dotnet API  : SUCCESS"
+
+echo ""
 echo "Commit allowed."
-echo "======================================"
 
 exit 0
