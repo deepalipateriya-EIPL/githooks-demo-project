@@ -37,4 +37,4 @@ import { Component } from '@angular/core';
 })
 export class App {
   status = 'Healthy';
-}
+}// Native hook multi-app build test

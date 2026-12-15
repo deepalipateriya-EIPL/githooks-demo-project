@@ -15,4 +15,4 @@ app.MapGet("/api/health", () =>
 
 app.Run();
 
-public partial class Program { }
+public partial class Program { }// Native hook multi-app build test
