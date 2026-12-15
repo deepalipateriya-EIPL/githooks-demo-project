@@ -12,7 +12,7 @@ import { Component } from '@angular/core';
         Application Status: <strong>{{ status }}</strong>
       </p>
 
-      <p>Angular application is running successfully!</p>
+      <p>Angular application is running successfully !!</p>
     </div>
   `,
   styles: [`
